@@ -55,14 +55,29 @@ Enrolled a Windows desktop with Wazuh 5.0's new enrollment tokens. Within minute
 
 I also baselined the machine against the CIS Windows 11 benchmark. A fresh install fails most of an enterprise benchmark, so rather than chasing the score I prioritized the controls that matter on a home endpoint: account lockout, firewall and SMBv1 verification, audit policies, and PowerShell script block logging, which also gives Wazuh much better visibility.
 
+## First custom detection
+
+Sysmon now runs on the Windows endpoint with the SwiftOnSecurity configuration, giving Wazuh process, network, and DNS telemetry.
+
+The first custom rule detects PowerShell launched with an encoded command, a common way to hide what a script does (MITRE ATT&CK T1059.001). Wazuh 5.0 replaced its XML rules with Sigma-style YAML, so I wrote it in the new format, promoted it through the Draft, Test, and Custom stages, and attached it to a detector. I then ran a harmless encoded command, and the rule fired with high severity.
+
+![Custom rule firing in Wazuh](screenshots/custom-rule-finding.png)
+
+Known limitation: string matching in Wazuh 5.0.0 is case-sensitive, so the rule lists common spellings and won't catch every variation yet.
+
+### Triaging a false positive
+
+Minutes earlier, a built-in rule raised a high-severity finding: "Files searched for passwords." The PowerShell log showed a script running as SYSTEM that exported the local security policy, read the password history setting, and deleted its temporary file. No credentials were accessed.
+
+Related findings from the same minute traced back to the Wazuh agent, which is consistent with its own configuration checks. I closed it as a false positive and left the rule active. If it keeps recurring, I'll exclude that specific script rather than disable the detection.
+
 ## Result
 
-Wazuh 5.0 is running on dedicated hardware, hardened, and monitoring its first endpoint. It has already caught and helped remediate a real vulnerability on my own machine.
+Wazuh 5.0 is running on dedicated hardware, hardened, and monitoring its first endpoint. It has already caught and helped remediate a real vulnerability on my own machine. Its first custom detection rule is live and tested.
 
 ## Planned next steps
 
-- Sysmon on the Windows endpoint, for process, network, and DNS telemetry
-- Custom rules: start by tuning out gaming noise
+- Tune recurring false positives and gaming noise
 - Cowrie honeypot on a cloud VPS (never on the home network), shipping logs over Tailscale, with custom decoders and rules
 - Suricata on pfSense, feeding network alerts into Wazuh
 - pfSense egress rule allowing the Wazuh VM only the hosts it needs
